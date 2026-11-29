@@ -24,5 +24,5 @@ jobs:
       - name: Upload compiled JAR
         uses: actions/upload-artifact@v7
         with:
-          path: target/SkyGauntlet-1.0.0.jar
+          path: target/SkyGauntlet-2.0.0.jar
           archive: false
