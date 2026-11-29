@@ -22,7 +22,6 @@ import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.generator.ChunkGenerator;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -40,17 +39,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.GZIPInputStream;
 
 /**
- * SkyGauntlet v2.0.0 - Scenic Architectural Void Parkour for Creeper City.
- * - Distance-based automatic progression & seamless 4-module preload ahead.
- * - Instant walk-over Slime Launch Strips & Gold Speed Strips via PlayerMoveEvent (no jumping required!).
- * - 8 handcrafted 15x18x24 architectural parkour corridors with 100% verified Minecraft jump physics.
- * - Integrates with CreeperCore via `gbank` economy and `sg_in` playing tag.
+ * SkyGauntlet v3.0.0 - Chaotic Non-Linear Void Parkour for Creeper City.
+ * Features:
+ *  - 10 handcrafted 17x18x24 non-linear modules (Left/Right/Up/Down, zero ladder spam, anti-repeat picker).
+ *  - Dynamic Hazards: Sweeping Firewalls, Falling Meteor Strikes, Phasing Ghost Platforms,
+ *    Crosswind Gusts, Precision Lime Bullseye Pads, Instant Walk-Over Slime & Gold Strips, Crumbling Trail.
+ *  - Distance-based automatic progression + 4-module preload ahead + CreeperCore gbank/sg_in integration.
  */
 public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
     private static final String PLAYING_TAG = "sg_in";
-    private static final int LANE_SPACING = 34;
+    private static final int LANE_SPACING = 36;
     private static final int START_Y = 100;
     private static final int START_Z = 40;
     private static final int LOBBY_Y = 121;
@@ -60,8 +60,8 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     private World world;
     private String worldName = "skygauntlet";
     private String moneyObjective = "gbank";
-    private int perIslandPay = 25;
-    private int tierBonusPay = 150;
+    private int perIslandPay = 30;
+    private int tierBonusPay = 175;
     private int raceWinPay = 500;
     private int recordBonusPay = 250;
     private int soloLives = 3;
@@ -79,8 +79,9 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     private int raceCountdown = -1;
 
     private final Map<Location, Long> crumblingBlocks = new ConcurrentHashMap<>();
-    private final Map<UUID, Long> slimeCooldown = new HashMap<>();
-    private final Map<UUID, Long> speedCooldown = new HashMap<>();
+    private final Map<UUID, Long> padCooldown = new HashMap<>();
+    private final Map<UUID, Long> hitCooldown = new HashMap<>();
+    private final List<MeteorStrike> activeMeteors = new ArrayList<>();
 
     private File recordsFile;
     private YamlConfiguration recordsCfg;
@@ -105,8 +106,8 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         if (sec != null) {
             worldName = sec.getString("world", "skygauntlet");
             moneyObjective = sec.getString("payout.objective", "gbank");
-            perIslandPay = sec.getInt("payout.per-island", 25);
-            tierBonusPay = sec.getInt("payout.tier-bonus", 150);
+            perIslandPay = sec.getInt("payout.per-island", 30);
+            tierBonusPay = sec.getInt("payout.tier-bonus", 175);
             raceWinPay = sec.getInt("payout.race-win", 500);
             recordBonusPay = sec.getInt("payout.record-bonus", 250);
             soloLives = sec.getInt("solo-lives", 3);
@@ -138,18 +139,20 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
 
         String[] defaults = {
             "skygauntlet/modules.json",
-            "skygauntlet/modules/t1_sunlit_aqueduct.schem",
-            "skygauntlet/modules/t1_hanging_gardens.schem",
-            "skygauntlet/modules/t2_glacier_canyon.schem",
-            "skygauntlet/modules/t2_copper_foundry.schem",
-            "skygauntlet/modules/t3_ladder_ruins.schem",
-            "skygauntlet/modules/t3_neo_sanctum.schem",
-            "skygauntlet/modules/t4_honey_canyon.schem",
-            "skygauntlet/modules/t4_obsidian_overdrive.schem"
+            "skygauntlet/modules/t1_zigzag_bullseye.schem",
+            "skygauntlet/modules/t1_sweeper_gauntlet.schem",
+            "skygauntlet/modules/t2_meteor_alley.schem",
+            "skygauntlet/modules/t2_phasing_steps.schem",
+            "skygauntlet/modules/t2_spiral_tower.schem",
+            "skygauntlet/modules/t3_crosswind_beams.schem",
+            "skygauntlet/modules/t3_precision_bullseye.schem",
+            "skygauntlet/modules/t3_ice_slalom.schem",
+            "skygauntlet/modules/t4_chaos_foundry.schem",
+            "skygauntlet/modules/t4_obsidian_tempest.schem"
         };
         for (String res : defaults) {
             if (plugin.getResource(res) != null) {
-                plugin.saveResource(res, true); // Always refresh to v2 modules on update!
+                plugin.saveResource(res, true);
             }
         }
     }
@@ -157,28 +160,31 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     private void loadModules() {
         modules.clear();
         schemCache.clear();
-        registerModule("t1_sunlit_aqueduct", "Sunlit Aqueduct", 1, 4, 4, 24, false,
-            "Sprint across the aqueduct — Gold strips boost your speed!");
-        registerModule("t1_hanging_gardens", "Hanging Gardens", 1, 4, 4, 24, false,
-            "Run straight over the Slime Strip to soar across the garden!");
-        registerModule("t2_glacier_canyon", "Glacier Canyon", 2, 4, 4, 24, true,
-            "Carry your Blue Ice momentum across the canyon gaps!");
-        registerModule("t2_copper_foundry", "Copper Sky Foundry", 2, 4, 4, 24, true,
-            "Run over the Slime Strip to launch onto the high Copper Catwalk!");
-        registerModule("t3_ladder_ruins", "Ancient Ladder Ruins", 3, 4, 4, 24, true,
-            "Chain the Ladder Hops from pillar to pillar!");
-        registerModule("t3_neo_sanctum", "Amethyst Neo Sanctum", 3, 4, 4, 24, true,
-            "Neo-jump around the Amethyst Wall, then hit the Gold Speed Strip!");
-        registerModule("t4_honey_canyon", "Honey Wall-Run Canyon", 4, 4, 4, 24, true,
-            "Hug the Honey Walls to glide across the canyon!");
-        registerModule("t4_obsidian_overdrive", "Obsidian Overdrive", 4, 4, 4, 24, true,
-            "Full Overdrive! Chain Speed + Diagonal Jumps + Slime Launch!");
+        registerModule("t1_zigzag_bullseye", "Zigzag Bullseye", 1, false,
+            "Weave Left -> Up -> Right & hit the Lime Bullseye Pad!", Hazard.BULLSEYE);
+        registerModule("t1_sweeper_gauntlet", "Sweeper Gauntlet", 1, false,
+            "Jump over the Sweeping Firewalls & weave around the floor pits!", Hazard.SWEEPER);
+        registerModule("t2_meteor_alley", "Meteor Alley", 2, false,
+            "Dodge the Red Warning Tiles before Meteors slam down!", Hazard.METEOR);
+        registerModule("t2_phasing_steps", "Phasing Ghost Steps", 2, false,
+            "Time your jumps across blinking Cyan & Orange platforms!", Hazard.PHASING);
+        registerModule("t2_spiral_tower", "Spiral Sky Tower", 2, true,
+            "Climb Left up the tower, sprint the high bridge & drop onto Slime!");
+        registerModule("t3_crosswind_beams", "Crosswind Beams", 3, true,
+            "Counter-strafe against the Sideways Wind Gusts!", Hazard.WIND);
+        registerModule("t3_precision_bullseye", "Precision Bullseyes", 3, true,
+            "Land directly on each glowing Lime Bullseye to super-boost!", Hazard.BULLSEYE);
+        registerModule("t3_ice_slalom", "Glacier Slalom", 3, false,
+            "Drift around the Ice Barriers & jump the Sweeper!", Hazard.SWEEPER);
+        registerModule("t4_chaos_foundry", "Chaos Foundry", 4, true,
+            "Dodge the Firewall, time the Ghost Platforms & hit Slime!", Hazard.SWEEPER, Hazard.PHASING);
+        registerModule("t4_obsidian_tempest", "Obsidian Tempest", 4, true,
+            "FULL CHAOS! Meteors + Wind Gusts + Bullseye Boost!", Hazard.METEOR, Hazard.WIND, Hazard.BULLSEYE);
 
-        plugin.getLogger().info("[SkyGauntlet v2] Loaded " + schemCache.size() + " scenic parkour modules.");
+        plugin.getLogger().info("[SkyGauntlet v3] Loaded " + schemCache.size() + " chaotic parkour modules.");
     }
 
-    private void registerModule(String id, String name, int tier, int entryY, int exitY, int length,
-                                boolean crumble, String hint) {
+    private void registerModule(String id, String name, int tier, boolean crumble, String hint, Hazard... hazards) {
         File f = new File(plugin.getDataFolder(), "skygauntlet/modules/" + id + ".schem");
         if (!f.exists()) {
             plugin.getLogger().warning("[SkyGauntlet] Missing module schematic: " + f.getName());
@@ -187,7 +193,8 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         try {
             SpongeSchem schem = SpongeSchem.load(f);
             schemCache.put(id, schem);
-            modules.add(new ModuleDef(id, name, tier, entryY, exitY, length, crumble, hint));
+            modules.add(new ModuleDef(id, name, tier, 4, 4, 24, crumble, hint, EnumSet.copyOf(
+                hazards.length == 0 ? EnumSet.noneOf(Hazard.class) : Arrays.asList(hazards))));
         } catch (Exception e) {
             plugin.getLogger().warning("[SkyGauntlet] Failed to load " + f.getName() + ": " + e.getMessage());
         }
@@ -252,12 +259,10 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
             if (target != null) leavePlayer(target, true);
             return true;
         }
-
         if (!(sender instanceof Player p)) {
             sender.sendMessage("Only players can run Sky Gauntlet.");
             return true;
         }
-
         if (args.length == 0 || args[0].equalsIgnoreCase("join") || args[0].equalsIgnoreCase("race")) {
             joinRaceQueue(p);
             return true;
@@ -267,7 +272,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
-            p.sendMessage(MM.deserialize("<aqua><bold>Sky Gauntlet v2</bold> <gray>• Record: <gold>"
+            p.sendMessage(MM.deserialize("<aqua><bold>Sky Gauntlet v3</bold> <gray>• Record: <gold>"
                 + allTimeBestIslands + " islands</gold> by <yellow>" + allTimeBestHolder
                 + "</yellow> • Modules: <green>" + modules.size() + "</green>"));
             return true;
@@ -302,16 +307,16 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
 
         prepPlayerForRun(p, run);
         for (int i = 0; i < PRELOAD_AHEAD; i++) {
-            appendNextModule(run, pickModuleForIndex(i));
+            appendNextModule(run, pickModuleForIndex(i, run.recentIds));
         }
 
-        Location spawnLoc = new Location(world, laneX + 7.5, START_Y + 5.1, START_Z + 1.5, 0f, 0f);
+        Location spawnLoc = new Location(world, laneX + 8.5, START_Y + 5.1, START_Z + 1.5, 0f, 0f);
         run.lastCheckpoint = spawnLoc.clone();
         p.teleport(spawnLoc);
 
         p.showTitle(Title.title(
             MM.deserialize("<aqua><bold>SKY GAUNTLET"),
-            MM.deserialize("<yellow>Solo Endless • <white>" + run.placed.get(0).def.hint),
+            MM.deserialize("<yellow>Solo Chaos • <white>" + run.placed.get(0).def.hint),
             Title.Times.times(Duration.ofMillis(200), Duration.ofMillis(2200), Duration.ofMillis(400))
         ));
         p.playSound(p.getLocation(), Sound.ENTITY_ENDER_DRAGON_FLAP, 0.8f, 1.3f);
@@ -351,8 +356,9 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
             return;
         }
         List<ModuleDef> sharedSeq = new ArrayList<>();
+        Deque<String> hist = new ArrayDeque<>();
         for (int i = 0; i < raceTargetIslands + PRELOAD_AHEAD + 2; i++) {
-            sharedSeq.add(pickModuleForIndex(i));
+            sharedSeq.add(pickModuleForIndex(i, hist));
         }
 
         RaceMatch match = new RaceMatch(sharedSeq);
@@ -370,7 +376,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
             for (int i = 0; i < PRELOAD_AHEAD; i++) {
                 appendNextModule(run, sharedSeq.get(i));
             }
-            Location spawnLoc = new Location(world, laneX + 7.5, START_Y + 5.1, START_Z + 1.5, 0f, 0f);
+            Location spawnLoc = new Location(world, laneX + 8.5, START_Y + 5.1, START_Z + 1.5, 0f, 0f);
             run.lastCheckpoint = spawnLoc.clone();
             p.teleport(spawnLoc);
 
@@ -395,7 +401,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         for (PotionEffect pe : p.getActivePotionEffects()) p.removePotionEffect(pe.getType());
 
         run.bossBar = BossBar.bossBar(
-            MM.deserialize("<aqua><bold>Island 1</bold> <dark_gray>• <green>Sky Gardens"),
+            MM.deserialize("<aqua><bold>Island 1</bold> <dark_gray>• <green>Warm-Up Chaos"),
             0f, BossBar.Color.BLUE, BossBar.Overlay.PROGRESS
         );
         p.showBossBar(run.bossBar);
@@ -415,9 +421,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         }
 
         p.removeScoreboardTag(PLAYING_TAG);
-        if (teleportSpawn) {
-            Bukkit.dispatchCommand(p, "spawn");
-        }
+        if (teleportSpawn) Bukkit.dispatchCommand(p, "spawn");
     }
 
     private void cleanupRun(Player p, Run run) {
@@ -429,35 +433,49 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     }
 
     // =========================================================================
-    // PROCEDURAL MODULE GENERATION
+    // ANTI-REPEAT MODULE PICKER & PASTING
     // =========================================================================
 
-    private ModuleDef pickModuleForIndex(int index) {
+    private ModuleDef pickModuleForIndex(int index, Deque<String> recentIds) {
         int maxTier = tierForIndex(index);
-        List<ModuleDef> currentTier = new ArrayList<>();
-        List<ModuleDef> allowed = new ArrayList<>();
+        List<ModuleDef> freshCurrent = new ArrayList<>();
+        List<ModuleDef> freshAllowed = new ArrayList<>();
+        List<ModuleDef> fallback = new ArrayList<>();
+
         for (ModuleDef m : modules) {
-            if (m.tier == maxTier) currentTier.add(m);
-            if (m.tier <= maxTier) allowed.add(m);
+            if (m.tier <= maxTier) {
+                fallback.add(m);
+                if (!recentIds.contains(m.id)) {
+                    freshAllowed.add(m);
+                    if (m.tier == maxTier) freshCurrent.add(m);
+                }
+            }
         }
-        if (!currentTier.isEmpty() && rng.nextDouble() < 0.72) {
-            return currentTier.get(rng.nextInt(currentTier.size()));
+        ModuleDef chosen;
+        if (!freshCurrent.isEmpty() && rng.nextDouble() < 0.70) {
+            chosen = freshCurrent.get(rng.nextInt(freshCurrent.size()));
+        } else if (!freshAllowed.isEmpty()) {
+            chosen = freshAllowed.get(rng.nextInt(freshAllowed.size()));
+        } else {
+            chosen = fallback.get(rng.nextInt(fallback.size()));
         }
-        return allowed.get(rng.nextInt(allowed.size()));
+        recentIds.addLast(chosen.id);
+        while (recentIds.size() > 3) recentIds.removeFirst();
+        return chosen;
     }
 
     private int tierForIndex(int idx) {
-        if (idx < 3) return 1;
-        if (idx < 8) return 2;
-        if (idx < 14) return 3;
+        if (idx < 2) return 1;
+        if (idx < 6) return 2;
+        if (idx < 11) return 3;
         return 4;
     }
 
     private String tierName(int tier) {
         return switch (tier) {
-            case 1 -> "<green>Sky Gardens";
-            case 2 -> "<aqua>Glacier & Foundry";
-            case 3 -> "<light_purple>Ruins & Neo Sanctum";
+            case 1 -> "<green>Warm-Up Chaos";
+            case 2 -> "<aqua>Meteor & Ghost Zone";
+            case 3 -> "<light_purple>Tempest Gauntlet";
             default -> "<red>Obsidian Overdrive";
         };
     }
@@ -473,10 +491,23 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
             : run.placed.get(run.placed.size() - 1).originZ + run.placed.get(run.placed.size() - 1).def.length;
 
         schem.paste(world, originX, originY, originZ);
-        int cpX = originX + 7;
-        int cpY = originY + def.exitY;
-        int cpZ = originZ + def.length - 2;
-        run.placed.add(new PlacedModule(def, originX, originY, originZ, cpX, cpY, cpZ, schem.width, schem.height, schem.length));
+        PlacedModule pm = new PlacedModule(def, originX, originY, originZ,
+            originX + 8, originY + def.exitY, originZ + def.length - 2,
+            schem.width, schem.height, schem.length);
+
+        // Cache Cyan & Orange phasing block locations for fast blinking!
+        if (def.hazards.contains(Hazard.PHASING)) {
+            for (int x = originX; x < originX + pm.w; x++) {
+                for (int y = originY; y < originY + pm.h; y++) {
+                    for (int z = originZ; z < originZ + pm.l; z++) {
+                        Material t = world.getBlockAt(x, y, z).getType();
+                        if (t == Material.CYAN_CONCRETE) pm.phaseA.add(new Location(world, x, y, z));
+                        else if (t == Material.ORANGE_CONCRETE) pm.phaseB.add(new Location(world, x, y, z));
+                    }
+                }
+            }
+        }
+        run.placed.add(pm);
     }
 
     private void clearPlacedModule(PlacedModule pm) {
@@ -491,7 +522,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     }
 
     // =========================================================================
-    // INSTANT WALK-OVER PADS & DISTANCE PROGRESSION (PlayerMoveEvent)
+    // INSTANT WALK-OVER PADS, BULLSEYES & DISTANCE PROGRESSION
     // =========================================================================
 
     private Run getActiveRun(UUID uid) {
@@ -511,51 +542,59 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         PlacedModule cur = run.placed.get(run.currentIdx);
         long now = System.currentTimeMillis();
 
-        // 1. DISTANCE-BASED AUTOMATIC PROGRESSION (cross the glowing threshold at Z >= originZ + length - 3.2!)
+        // 1. DISTANCE-BASED AUTOMATIC PROGRESSION
         if (loc.getZ() >= cur.originZ + cur.l - 3.2 && loc.getY() >= cur.originY + 2.5) {
             advanceIsland(p, run);
             return;
         }
 
-        // 2. INSTANT WALK-OVER SLIME & GOLD PADS (no jumping required!)
+        // 2. INSTANT WALK-OVER PADS (Slime, Gold Speed, Lime Bullseye)
         Block b1 = loc.clone().subtract(0, 0.12, 0).getBlock();
         Block b2 = loc.clone().subtract(0, 0.45, 0).getBlock();
         Material m1 = b1.getType();
         Material m2 = b2.getType();
 
         if (m1 == Material.SLIME_BLOCK || m2 == Material.SLIME_BLOCK) {
-            if (now - slimeCooldown.getOrDefault(p.getUniqueId(), 0L) > 550) {
-                slimeCooldown.put(p.getUniqueId(), now);
-                // Smooth, reliable forward-upward launch along +Z!
+            if (now - padCooldown.getOrDefault(p.getUniqueId(), 0L) > 500) {
+                padCooldown.put(p.getUniqueId(), now);
                 Vector look = loc.getDirection().setY(0);
                 if (look.lengthSquared() < 0.01) look = new Vector(0, 0, 1);
                 look.normalize();
-                double vx = look.getX() * 0.45;
-                double vz = Math.max(0.72, look.getZ() * 0.92);
-                p.setVelocity(new Vector(vx, 0.96, vz));
+                p.setVelocity(new Vector(look.getX() * 0.55, 0.96, Math.max(0.70, look.getZ() * 0.90)));
                 p.playSound(loc, Sound.ENTITY_SLIME_JUMP, 1.0f, 1.25f);
                 world.spawnParticle(Particle.CLOUD, loc, 14, 0.4, 0.1, 0.4, 0.05);
             }
+        } else if (m1 == Material.LIME_CONCRETE || m2 == Material.LIME_CONCRETE) {
+            // Precision Bullseye Super-Boost (launches smoothly toward where you're looking!)
+            if (now - padCooldown.getOrDefault(p.getUniqueId(), 0L) > 550) {
+                padCooldown.put(p.getUniqueId(), now);
+                Vector look = loc.getDirection().setY(0);
+                if (look.lengthSquared() < 0.01) look = new Vector(0, 0, 1);
+                look.normalize();
+                p.setVelocity(new Vector(look.getX() * 0.85, 0.88, Math.max(0.55, look.getZ() * 0.85)));
+                p.playSound(loc, Sound.BLOCK_NOTE_BLOCK_CHIME, 1.0f, 1.6f);
+                world.spawnParticle(Particle.HAPPY_VILLAGER, loc.clone().add(0, 0.4, 0), 18, 0.4, 0.3, 0.4, 0.1);
+                p.sendActionBar(MM.deserialize("<green><bold>★ BULLSEYE BOOST! ★"));
+            }
         } else if (m1 == Material.GOLD_BLOCK || m2 == Material.GOLD_BLOCK) {
             p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 65, 1, false, false, true));
-            if (now - speedCooldown.getOrDefault(p.getUniqueId(), 0L) > 650) {
-                speedCooldown.put(p.getUniqueId(), now);
+            if (now - padCooldown.getOrDefault(p.getUniqueId(), 0L) > 650) {
+                padCooldown.put(p.getUniqueId(), now);
                 p.playSound(loc, Sound.ENTITY_BREEZE_WIND_BURST, 0.65f, 1.6f);
                 world.spawnParticle(Particle.ELECTRIC_SPARK, loc, 12, 0.35, 0.1, 0.35, 0.06);
             }
         }
 
-        // 3. CRUMBLING TRAIL (Tier 2+ — cracks behind you as you run!)
+        // 3. CRUMBLING TRAIL (Tier 2+ crumbling modules)
         if (cur.def.crumble && m1 != Material.AIR
-            && m1 != Material.SLIME_BLOCK && m1 != Material.GOLD_BLOCK
+            && m1 != Material.SLIME_BLOCK && m1 != Material.GOLD_BLOCK && m1 != Material.LIME_CONCRETE
             && m1 != Material.SEA_LANTERN && m1 != Material.SMOOTH_QUARTZ
-            && m1 != Material.LADDER && m1 != Material.HONEY_BLOCK) {
-            // Only crumble middle parkour blocks (never entry/exit bridges)
+            && m1 != Material.CYAN_CONCRETE && m1 != Material.ORANGE_CONCRETE) {
             int relZ = b1.getZ() - cur.originZ;
             if (relZ >= 4 && relZ <= cur.l - 5) {
                 Location bLoc = b1.getLocation();
                 if (!crumblingBlocks.containsKey(bLoc)) {
-                    long crumbleMs = Math.max(850L, 1950L - (run.cleared * 45L));
+                    long crumbleMs = Math.max(850L, 1900L - (run.cleared * 40L));
                     crumblingBlocks.put(bLoc, now + crumbleMs);
                 }
             }
@@ -563,60 +602,164 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     }
 
     // =========================================================================
-    // TICK LOOP (Void Fall, Race Countdown, Crumbling Cleanup)
+    // MAIN TICK LOOP — DYNAMIC HAZARDS (Sweeper, Meteor, Phasing, Wind, Crumble)
     // =========================================================================
 
     private void startTickLoop() {
         mainTask = new BukkitRunnable() {
-            int subTick = 0;
+            int tick = 0;
 
             @Override
             public void run() {
-                subTick++;
+                tick++;
                 long now = System.currentTimeMillis();
 
-                if (subTick % 10 == 0 && raceCountdown >= 0) {
-                    if (raceQueue.isEmpty()) {
-                        raceCountdown = -1;
-                    } else if (raceCountdown == 0) {
-                        launchRaceMatch();
-                    } else {
+                // 1. Race Lobby Countdown
+                if (tick % 10 == 0 && raceCountdown >= 0) {
+                    if (raceQueue.isEmpty()) raceCountdown = -1;
+                    else if (raceCountdown == 0) launchRaceMatch();
+                    else {
                         for (UUID uid : raceQueue) {
                             Player qp = Bukkit.getPlayer(uid);
                             if (qp != null) {
                                 qp.sendActionBar(MM.deserialize("<gold>Race starting in <yellow><bold>"
                                     + raceCountdown + "s</bold></yellow> <gray>(" + raceQueue.size() + " players)"));
-                                if (raceCountdown <= 5) {
-                                    qp.playSound(qp.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.2f);
-                                }
+                                if (raceCountdown <= 5) qp.playSound(qp.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.2f);
                             }
                         }
                         raceCountdown--;
                     }
                 }
 
+                // 2. Process all active runs
                 for (UUID uid : new ArrayList<>(soloRuns.keySet())) {
                     Run r = soloRuns.get(uid);
-                    if (r != null) checkVoidFall(r);
+                    if (r != null) tickRunHazards(r, tick, now);
                 }
                 if (activeRace != null) {
                     for (UUID uid : new ArrayList<>(activeRace.runs.keySet())) {
                         Run r = activeRace.runs.get(uid);
-                        if (r != null) checkVoidFall(r);
+                        if (r != null) tickRunHazards(r, tick, now);
                     }
                 }
 
+                // 3. Process Active Meteor Warnings & Impacts
+                processMeteors(now);
+
+                // 4. Process Crumbling Blocks
                 processCrumbling(now);
             }
         }.runTaskTimer(plugin, 2L, 2L);
     }
 
-    private void checkVoidFall(Run run) {
+    private void tickRunHazards(Run run, int tick, long now) {
         Player p = Bukkit.getPlayer(run.playerId);
         if (p == null || !p.isOnline() || run.currentIdx >= run.placed.size()) return;
         PlacedModule cur = run.placed.get(run.currentIdx);
+
+        // Void Fall Check
         if (p.getLocation().getY() < cur.originY - 8) {
             handleFall(p, run);
+            return;
+        }
+
+        // A. SWEEPING FIREWALLS (Moving laser bar across Z=5..19 at Y=originY+5!)
+        if (cur.def.hazards.contains(Hazard.SWEEPER)) {
+            int cycle = 28;
+            int step = tick % cycle;
+            int relZ = step < 14 ? (5 + step) : (5 + (28 - step));
+            int worldZ = cur.originZ + relZ;
+            int y = cur.originY + 5;
+            for (int x = cur.originX + 4; x <= cur.originX + 12; x++) {
+                world.spawnParticle(Particle.FLAME, x + 0.5, y + 0.3, worldZ + 0.5, 2, 0.15, 0.1, 0.15, 0.01);
+            }
+            // Hit check: player must JUMP over the firewall!
+            Location pl = p.getLocation();
+            if (Math.abs(pl.getZ() - (worldZ + 0.5)) < 0.75 && pl.getY() < y + 0.9 && pl.getY() >= y - 0.8) {
+                if (now - hitCooldown.getOrDefault(p.getUniqueId(), 0L) > 800) {
+                    hitCooldown.put(p.getUniqueId(), now);
+                    p.setVelocity(new Vector((rng.nextBoolean() ? 0.35 : -0.35), 0.45, -0.55));
+                    p.playSound(pl, Sound.ENTITY_BLAZE_SHOOT, 1.0f, 1.0f);
+                    p.sendActionBar(MM.deserialize("<red><bold>⚠ HIT BY FIREWALL! Jump over it!"));
+                }
+            }
+        }
+
+        // B. PHASING GHOST PLATFORMS (Toggles Cyan & Orange on a 36-tick rhythm!)
+        if (cur.def.hazards.contains(Hazard.PHASING)) {
+            int phase = tick % 36;
+            if (phase == 0) {
+                for (Location l : cur.phaseA) l.getBlock().setType(Material.CYAN_CONCRETE, false);
+                for (Location l : cur.phaseB) l.getBlock().setType(Material.AIR, false);
+            } else if (phase == 12) {
+                // Flash Cyan glass warning before disappearing!
+                for (Location l : cur.phaseA) l.getBlock().setType(Material.CYAN_STAINED_GLASS, false);
+            } else if (phase == 18) {
+                for (Location l : cur.phaseA) l.getBlock().setType(Material.AIR, false);
+                for (Location l : cur.phaseB) l.getBlock().setType(Material.ORANGE_CONCRETE, false);
+            } else if (phase == 30) {
+                // Flash Orange glass warning before disappearing!
+                for (Location l : cur.phaseB) l.getBlock().setType(Material.ORANGE_STAINED_GLASS, false);
+            }
+        }
+
+        // C. FALLING METEOR STRIKES (Spawns a red warning tile ahead of player every ~1.2s!)
+        if (cur.def.hazards.contains(Hazard.METEOR) && tick % 6 == 0) {
+            Location pl = p.getLocation();
+            int tx = pl.getBlockX() + rng.nextInt(5) - 2;
+            int tz = pl.getBlockZ() + rng.nextInt(6) + 1;
+            if (tx >= cur.originX + 2 && tx <= cur.originX + 14 && tz >= cur.originZ + 3 && tz <= cur.originZ + 19) {
+                for (int ty = cur.originY + 8; ty >= cur.originY + 3; ty--) {
+                    Block b = world.getBlockAt(tx, ty, tz);
+                    if (!b.getType().isAir() && b.getType() != Material.RED_CONCRETE && b.getType() != Material.SEA_LANTERN) {
+                        Material orig = b.getType();
+                        b.setType(Material.RED_CONCRETE, false);
+                        activeMeteors.add(new MeteorStrike(b.getLocation(), orig, now + 1050L, p.getUniqueId()));
+                        p.playSound(b.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.6f, 1.5f);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // D. TELEGRAPHED CROSSWIND GUSTS (Pushes sideways every 2.4s!)
+        if (cur.def.hazards.contains(Hazard.WIND)) {
+            int wStep = tick % 24;
+            boolean pushRight = ((tick / 24) % 2 == 0);
+            if (wStep == 14) {
+                p.sendActionBar(MM.deserialize(pushRight
+                    ? "<aqua><bold>» WIND GUST RIGHT! Strafe Left! »"
+                    : "<aqua><bold>« WIND GUST LEFT! Strafe Right! «"));
+                p.playSound(p.getLocation(), Sound.ENTITY_BREEZE_INHALE, 0.8f, 1.2f);
+            } else if (wStep >= 18 && wStep <= 21) {
+                double pushX = pushRight ? 0.24 : -0.24;
+                Vector v = p.getVelocity();
+                p.setVelocity(new Vector(v.getX() + pushX, v.getY(), v.getZ()));
+                world.spawnParticle(Particle.CLOUD, p.getLocation().add(pushRight ? -1.5 : 1.5, 1, 0), 8, 0.2, 0.5, 0.8, 0.08);
+            }
+        }
+    }
+
+    private void processMeteors(long now) {
+        Iterator<MeteorStrike> it = activeMeteors.iterator();
+        while (it.hasNext()) {
+            MeteorStrike ms = it.next();
+            if (now >= ms.impactAt) {
+                Block b = ms.loc.getBlock();
+                if (b.getType() == Material.RED_CONCRETE) {
+                    b.setType(ms.originalMat, false);
+                }
+                world.spawnParticle(Particle.EXPLOSION, ms.loc.clone().add(0.5, 1.0, 0.5), 1);
+                world.playSound(ms.loc, Sound.BLOCK_ANVIL_LAND, 0.7f, 0.8f);
+                Player p = Bukkit.getPlayer(ms.targetPlayer);
+                if (p != null && p.getWorld().equals(world) && p.getLocation().distanceSquared(ms.loc.clone().add(0.5, 1.0, 0.5)) < 4.0) {
+                    p.setVelocity(new Vector((rng.nextBoolean() ? 0.45 : -0.45), 0.55, -0.45));
+                    p.sendActionBar(MM.deserialize("<red><bold>☄ SMASHED BY METEOR!"));
+                }
+                it.remove();
+            } else {
+                world.spawnParticle(Particle.FLAME, ms.loc.clone().add(0.5, 1.2, 0.5), 2, 0.2, 0.1, 0.2, 0.01);
+            }
         }
     }
 
@@ -671,14 +814,12 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         run.lastCheckpoint = new Location(world, justCleared.cpX + 0.5, justCleared.cpY + 1.1, justCleared.cpZ + 0.5, 0f, 0f);
         run.currentIdx++;
 
-        if (run.currentIdx >= 2) {
-            clearPlacedModule(run.placed.get(run.currentIdx - 2));
-        }
+        if (run.currentIdx >= 2) clearPlacedModule(run.placed.get(run.currentIdx - 2));
 
         int nextSeqIdx = run.placed.size();
         ModuleDef nextDef = (run.sharedSequence != null && nextSeqIdx < run.sharedSequence.size())
             ? run.sharedSequence.get(nextSeqIdx)
-            : pickModuleForIndex(nextSeqIdx);
+            : pickModuleForIndex(nextSeqIdx, run.recentIds);
         appendNextModule(run, nextDef);
 
         PlacedModule nowCurrent = run.placed.get(run.currentIdx);
@@ -786,16 +927,22 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     // DATA CLASSES, VOID GENERATOR & SPONGE SCHEMATIC v2 LOADER
     // =========================================================================
 
+    private enum Hazard { SWEEPER, METEOR, PHASING, WIND, BULLSEYE }
+
     private record ModuleDef(
         String id, String name, int tier, int entryY, int exitY, int length,
-        boolean crumble, String hint
+        boolean crumble, String hint, Set<Hazard> hazards
     ) {}
+
+    private record MeteorStrike(Location loc, Material originalMat, long impactAt, UUID targetPlayer) {}
 
     private static class PlacedModule {
         final ModuleDef def;
         final int originX, originY, originZ;
         final int cpX, cpY, cpZ;
         final int w, h, l;
+        final List<Location> phaseA = new ArrayList<>();
+        final List<Location> phaseB = new ArrayList<>();
         PlacedModule(ModuleDef def, int ox, int oy, int oz, int cx, int cy, int cz, int w, int h, int l) {
             this.def = def; this.originX = ox; this.originY = oy; this.originZ = oz;
             this.cpX = cx; this.cpY = cy; this.cpZ = cz; this.w = w; this.h = h; this.l = l;
@@ -807,6 +954,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         final int laneX;
         final boolean solo;
         final List<ModuleDef> sharedSequence;
+        final Deque<String> recentIds = new ArrayDeque<>();
         int lives;
         int cleared = 0;
         int currentIdx = 0;

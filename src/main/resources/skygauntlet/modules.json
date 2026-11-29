@@ -1,90 +1,103 @@
 [
   {
-    "id": "t1_sunlit_aqueduct",
-    "name": "Sunlit Aqueduct",
+    "id": "t1_zigzag_bullseye",
+    "name": "Zigzag Bullseye",
     "tier": 1,
-    "entryY": 4,
-    "exitY": 4,
-    "length": 24,
+    "hazards": [
+      "BULLSEYE"
+    ],
     "crumble": false,
-    "tools": [],
-    "hint": "Sprint across the aqueduct arches \u2014 Gold strips boost your speed!"
+    "hint": "Weave Left -> Up -> Right & hit the Lime Bullseye Pad!"
   },
   {
-    "id": "t1_hanging_gardens",
-    "name": "Hanging Gardens",
+    "id": "t1_sweeper_gauntlet",
+    "name": "Sweeper Gauntlet",
     "tier": 1,
-    "entryY": 4,
-    "exitY": 4,
-    "length": 24,
+    "hazards": [
+      "SWEEPER"
+    ],
     "crumble": false,
-    "tools": [],
-    "hint": "Run straight over the Slime Strip to soar across the garden!"
+    "hint": "Jump over the Sweeping Firewalls & weave around the floor pits!"
   },
   {
-    "id": "t2_glacier_canyon",
-    "name": "Glacier Canyon",
+    "id": "t2_meteor_alley",
+    "name": "Meteor Alley",
     "tier": 2,
-    "entryY": 4,
-    "exitY": 4,
-    "length": 24,
-    "crumble": true,
-    "tools": [],
-    "hint": "Carry your Blue Ice momentum across the canyon gaps!"
+    "hazards": [
+      "METEOR"
+    ],
+    "crumble": false,
+    "hint": "Dodge the Red Warning Tiles before Meteors slam down!"
   },
   {
-    "id": "t2_copper_foundry",
-    "name": "Copper Sky Foundry",
+    "id": "t2_phasing_steps",
+    "name": "Phasing Ghost Steps",
     "tier": 2,
-    "entryY": 4,
-    "exitY": 4,
-    "length": 24,
-    "crumble": true,
-    "tools": [],
-    "hint": "Run over the Slime Strip to launch onto the high Copper Catwalk!"
+    "hazards": [
+      "PHASING"
+    ],
+    "crumble": false,
+    "hint": "Time your jumps across blinking Cyan & Orange platforms!"
   },
   {
-    "id": "t3_ladder_ruins",
-    "name": "Ancient Ladder Ruins",
+    "id": "t2_spiral_tower",
+    "name": "Spiral Sky Tower",
+    "tier": 2,
+    "hazards": [],
+    "crumble": true,
+    "hint": "Climb Left up the tower, sprint the high bridge & drop onto Slime!"
+  },
+  {
+    "id": "t3_crosswind_beams",
+    "name": "Crosswind Beams",
     "tier": 3,
-    "entryY": 4,
-    "exitY": 4,
-    "length": 24,
+    "hazards": [
+      "WIND"
+    ],
     "crumble": true,
-    "tools": [],
-    "hint": "Chain the Ladder Hops from pillar to pillar!"
+    "hint": "Counter-strafe against the Sideways Wind Gusts!"
   },
   {
-    "id": "t3_neo_sanctum",
-    "name": "Amethyst Neo Sanctum",
+    "id": "t3_precision_bullseye",
+    "name": "Precision Bullseyes",
     "tier": 3,
-    "entryY": 4,
-    "exitY": 4,
-    "length": 24,
+    "hazards": [
+      "BULLSEYE"
+    ],
     "crumble": true,
-    "tools": [],
-    "hint": "Neo-jump around the Amethyst Wall, then hit the Gold Speed Strip!"
+    "hint": "Land directly on each glowing Lime Bullseye to super-boost!"
   },
   {
-    "id": "t4_honey_canyon",
-    "name": "Honey Wall-Run Canyon",
-    "tier": 4,
-    "entryY": 4,
-    "exitY": 4,
-    "length": 24,
-    "crumble": true,
-    "tools": [],
-    "hint": "Hug the Honey Walls to glide across the canyon!"
+    "id": "t3_ice_slalom",
+    "name": "Glacier Slalom",
+    "tier": 3,
+    "hazards": [
+      "SWEEPER"
+    ],
+    "crumble": false,
+    "hint": "Drift around the Ice Barriers & jump the Sweeper!"
   },
   {
-    "id": "t4_obsidian_overdrive",
-    "name": "Obsidian Overdrive",
+    "id": "t4_chaos_foundry",
+    "name": "Chaos Foundry",
     "tier": 4,
-    "entryY": 4,
-    "exitY": 4,
-    "length": 24,
+    "hazards": [
+      "SWEEPER",
+      "PHASING"
+    ],
     "crumble": true,
-    "tools": [],
-    "hint": "Full Overdrive! Chain Speed + Diagonal Jumps + Slime Launch!"
+    "hint": "Dodge the Firewall, time the Ghost Platforms & hit Slime!"
+  },
+  {
+    "id": "t4_obsidian_tempest",
+    "name": "Obsidian Tempest",
+    "tier": 4,
+    "hazards": [
+      "METEOR",
+      "WIND",
+      "BULLSEYE"
+    ],
+    "crumble": true,
+    "hint": "FULL CHAOS! Meteors + Wind Gusts + Bullseye Boost!"
   }
 ]

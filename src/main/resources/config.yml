@@ -6,7 +6,7 @@ skygauntlet:
   race-countdown: 12
   payout:
     objective: gbank
-    per-island: 25
-    tier-bonus: 150
+    per-island: 30
+    tier-bonus: 175
     race-win: 500
     record-bonus: 250

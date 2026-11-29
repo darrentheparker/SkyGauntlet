@@ -16,7 +16,7 @@ public class SkyGauntletPlugin extends JavaPlugin {
                 cmd.setExecutor(skyGauntlet);
                 cmd.setTabCompleter(skyGauntlet);
             }
-            getLogger().info("SkyGauntlet v2.0.0 enabled and ready!");
+            getLogger().info("SkyGauntlet v3.0.0 enabled and ready!");
         }
     }
 
