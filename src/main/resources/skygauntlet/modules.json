@@ -1,123 +1,90 @@
 [
   {
-    "id": "t1_sky_garden_bounce",
-    "name": "Sky Garden Bounce",
+    "id": "t1_sunlit_aqueduct",
+    "name": "Sunlit Aqueduct",
     "tier": 1,
-    "entryY": 3,
+    "entryY": 4,
     "exitY": 4,
-    "length": 20,
-    "tools": [],
+    "length": 24,
     "crumble": false,
-    "hint": "Hit the Slime Pad to soar through the Sky Arch!"
+    "tools": [],
+    "hint": "Sprint across the aqueduct arches \u2014 Gold strips boost your speed!"
   },
   {
-    "id": "t1_speed_zigzag",
-    "name": "Sunlit Speed Zigzag",
+    "id": "t1_hanging_gardens",
+    "name": "Hanging Gardens",
     "tier": 1,
-    "entryY": 3,
-    "exitY": 3,
-    "length": 20,
-    "tools": [],
-    "crumble": false,
-    "hint": "Chain the Gold Speed Pads across the sandstone pillars!"
-  },
-  {
-    "id": "t2_wind_spire",
-    "name": "Wind Spire Leap",
-    "tier": 2,
-    "entryY": 3,
-    "exitY": 6,
-    "length": 20,
-    "tools": [
-      [
-        "wind_charge",
-        3
-      ]
-    ],
-    "crumble": true,
-    "hint": "Use your Wind Charges to launch up the Copper Spires!"
-  },
-  {
-    "id": "t2_glacier_drift",
-    "name": "Glacier Ice Drift",
-    "tier": 2,
-    "entryY": 3,
-    "exitY": 3,
-    "length": 20,
-    "tools": [],
-    "crumble": true,
-    "hint": "Carry your momentum across the Blue Ice S-Curve!"
-  },
-  {
-    "id": "t3_honey_wallrun",
-    "name": "Honey Wall-Run",
-    "tier": 3,
-    "entryY": 3,
+    "entryY": 4,
     "exitY": 4,
-    "length": 20,
-    "tools": [
-      [
-        "wind_charge",
-        2
-      ]
-    ],
-    "crumble": true,
-    "hint": "Hug the Honey Walls to slow your fall & bounce across!"
+    "length": 24,
+    "crumble": false,
+    "tools": [],
+    "hint": "Run straight over the Slime Strip to soar across the garden!"
   },
   {
-    "id": "t3_ender_pearl_rift",
-    "name": "Ender Pearl Rift",
+    "id": "t2_glacier_canyon",
+    "name": "Glacier Canyon",
+    "tier": 2,
+    "entryY": 4,
+    "exitY": 4,
+    "length": 24,
+    "crumble": true,
+    "tools": [],
+    "hint": "Carry your Blue Ice momentum across the canyon gaps!"
+  },
+  {
+    "id": "t2_copper_foundry",
+    "name": "Copper Sky Foundry",
+    "tier": 2,
+    "entryY": 4,
+    "exitY": 4,
+    "length": 24,
+    "crumble": true,
+    "tools": [],
+    "hint": "Run over the Slime Strip to launch onto the high Copper Catwalk!"
+  },
+  {
+    "id": "t3_ladder_ruins",
+    "name": "Ancient Ladder Ruins",
     "tier": 3,
-    "entryY": 3,
-    "exitY": 5,
-    "length": 20,
-    "tools": [
-      [
-        "ender_pearl",
-        2
-      ]
-    ],
+    "entryY": 4,
+    "exitY": 4,
+    "length": 24,
     "crumble": true,
-    "hint": "Thread an Ender Pearl through the Amethyst Ring!"
+    "tools": [],
+    "hint": "Chain the Ladder Hops from pillar to pillar!"
   },
   {
-    "id": "t4_clutch_bridge",
-    "name": "Clutch Bridge Chasm",
+    "id": "t3_neo_sanctum",
+    "name": "Amethyst Neo Sanctum",
+    "tier": 3,
+    "entryY": 4,
+    "exitY": 4,
+    "length": 24,
+    "crumble": true,
+    "tools": [],
+    "hint": "Neo-jump around the Amethyst Wall, then hit the Gold Speed Strip!"
+  },
+  {
+    "id": "t4_honey_canyon",
+    "name": "Honey Wall-Run Canyon",
     "tier": 4,
-    "entryY": 3,
+    "entryY": 4,
     "exitY": 4,
-    "length": 20,
-    "tools": [
-      [
-        "lime_wool",
-        6
-      ],
-      [
-        "wind_charge",
-        1
-      ]
-    ],
+    "length": 24,
     "crumble": true,
-    "hint": "Clutch-bridge across the void with your 6 temporary Wool blocks!"
+    "tools": [],
+    "hint": "Hug the Honey Walls to glide across the canyon!"
   },
   {
     "id": "t4_obsidian_overdrive",
     "name": "Obsidian Overdrive",
     "tier": 4,
-    "entryY": 3,
-    "exitY": 6,
-    "length": 20,
-    "tools": [
-      [
-        "wind_charge",
-        2
-      ],
-      [
-        "ender_pearl",
-        1
-      ]
-    ],
+    "entryY": 4,
+    "exitY": 4,
+    "length": 24,
     "crumble": true,
-    "hint": "Full Overdrive! Speed + Slime + Wind Charge + Pearl!"
+    "tools": [],
+    "hint": "Full Overdrive! Chain Speed + Diagonal Jumps + Slime Launch!"
   }
 ]

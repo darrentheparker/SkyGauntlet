@@ -3,7 +3,6 @@ package net.creepercity.skygauntlet;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public class SkyGauntletPlugin extends JavaPlugin {
-
     private SkyGauntlet skyGauntlet;
 
     @Override
@@ -17,14 +16,12 @@ public class SkyGauntletPlugin extends JavaPlugin {
                 cmd.setExecutor(skyGauntlet);
                 cmd.setTabCompleter(skyGauntlet);
             }
-            getLogger().info("SkyGauntlet enabled and ready!");
+            getLogger().info("SkyGauntlet v2.0.0 enabled and ready!");
         }
     }
 
     @Override
     public void onDisable() {
-        if (skyGauntlet != null) {
-            skyGauntlet.shutdown();
-        }
+        if (skyGauntlet != null) skyGauntlet.shutdown();
     }
 }

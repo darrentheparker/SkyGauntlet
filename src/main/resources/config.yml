@@ -1,5 +1,3 @@
-# Sky Gauntlet - Standalone Creeper City Minigame
-# Connects automatically to CreeperCore via the `gbank` scoreboard and `sg_in` playing tag.
 skygauntlet:
   enabled: true
   world: skygauntlet

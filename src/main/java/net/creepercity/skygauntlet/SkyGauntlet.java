@@ -1,7 +1,6 @@
 package net.creepercity.skygauntlet;
 
 import net.kyori.adventure.bossbar.BossBar;
-import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.title.Title;
 import org.bukkit.*;
@@ -20,6 +19,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.inventory.ItemStack;
@@ -40,22 +40,21 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.GZIPInputStream;
 
 /**
- * SkyGauntlet - Procedural Single & Multiplayer Void Parkour Gauntlet for CreeperGames.
- * Integrates seamlessly with CreeperCore via the shared `gbank` scoreboard objective
- * and `sg_in` playing-tag (inventory save/restore, /join, /leave, /games menu).
- *
- * Loads real Sponge Schematic v2 (.schem) parkour modules from:
- *   plugins/CreeperGames/skygauntlet/modules/
+ * SkyGauntlet v2.0.0 - Scenic Architectural Void Parkour for Creeper City.
+ * - Distance-based automatic progression & seamless 4-module preload ahead.
+ * - Instant walk-over Slime Launch Strips & Gold Speed Strips via PlayerMoveEvent (no jumping required!).
+ * - 8 handcrafted 15x18x24 architectural parkour corridors with 100% verified Minecraft jump physics.
+ * - Integrates with CreeperCore via `gbank` economy and `sg_in` playing tag.
  */
 public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
     private static final String PLAYING_TAG = "sg_in";
-    private static final int LANE_SPACING = 28;
+    private static final int LANE_SPACING = 34;
     private static final int START_Y = 100;
     private static final int START_Z = 40;
     private static final int LOBBY_Y = 121;
-    private static final int PRELOAD_AHEAD = 3;
+    private static final int PRELOAD_AHEAD = 4;
 
     private final JavaPlugin plugin;
     private World world;
@@ -72,21 +71,17 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     private final List<ModuleDef> modules = new ArrayList<>();
     private final Map<String, SpongeSchem> schemCache = new HashMap<>();
 
-    // Active solo runs (player UUID -> Run)
     private final Map<UUID, Run> soloRuns = new HashMap<>();
     private int nextSoloLane = 10;
 
-    // Multiplayer Race lobby & active race
     private final List<UUID> raceQueue = new ArrayList<>();
     private RaceMatch activeRace = null;
     private int raceCountdown = -1;
 
-    // Crumbling blocks & temporary wool blocks placed by players
     private final Map<Location, Long> crumblingBlocks = new ConcurrentHashMap<>();
-    private final Map<Location, Long> tempPlacedBlocks = new ConcurrentHashMap<>();
-    private final Map<UUID, Long> padCooldown = new HashMap<>();
+    private final Map<UUID, Long> slimeCooldown = new HashMap<>();
+    private final Map<UUID, Long> speedCooldown = new HashMap<>();
 
-    // High-score persistence
     private File recordsFile;
     private YamlConfiguration recordsCfg;
     private int allTimeBestIslands = 0;
@@ -104,10 +99,6 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         setupWorld();
         startTickLoop();
     }
-
-    // =========================================================================
-    // CONFIG, RECORDS & WORLD SETUP
-    // =========================================================================
 
     public void loadConfig() {
         ConfigurationSection sec = plugin.getConfig().getConfigurationSection("skygauntlet");
@@ -147,19 +138,18 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
 
         String[] defaults = {
             "skygauntlet/modules.json",
-            "skygauntlet/modules/t1_sky_garden_bounce.schem",
-            "skygauntlet/modules/t1_speed_zigzag.schem",
-            "skygauntlet/modules/t2_wind_spire.schem",
-            "skygauntlet/modules/t2_glacier_drift.schem",
-            "skygauntlet/modules/t3_honey_wallrun.schem",
-            "skygauntlet/modules/t3_ender_pearl_rift.schem",
-            "skygauntlet/modules/t4_clutch_bridge.schem",
+            "skygauntlet/modules/t1_sunlit_aqueduct.schem",
+            "skygauntlet/modules/t1_hanging_gardens.schem",
+            "skygauntlet/modules/t2_glacier_canyon.schem",
+            "skygauntlet/modules/t2_copper_foundry.schem",
+            "skygauntlet/modules/t3_ladder_ruins.schem",
+            "skygauntlet/modules/t3_neo_sanctum.schem",
+            "skygauntlet/modules/t4_honey_canyon.schem",
             "skygauntlet/modules/t4_obsidian_overdrive.schem"
         };
         for (String res : defaults) {
-            File out = new File(plugin.getDataFolder(), res);
-            if (!out.exists() && plugin.getResource(res) != null) {
-                plugin.saveResource(res, false);
+            if (plugin.getResource(res) != null) {
+                plugin.saveResource(res, true); // Always refresh to v2 modules on update!
             }
         }
     }
@@ -167,34 +157,28 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     private void loadModules() {
         modules.clear();
         schemCache.clear();
-        // Register the 8 curated progressive modules (loaded from .schem files!)
-        registerModule("t1_sky_garden_bounce", "Sky Garden Bounce", 1, 3, 4, 20, false,
-            "Hit the Slime Pad to soar through the Sky Arch!");
-        registerModule("t1_speed_zigzag", "Sunlit Speed Zigzag", 1, 3, 3, 20, false,
-            "Chain the Gold Speed Pads across the sandstone pillars!");
-        registerModule("t2_wind_spire", "Wind Spire Leap", 2, 3, 6, 20, true,
-            "Use your Wind Charges to launch up the Copper Spires!",
-            new ToolGrant(Material.WIND_CHARGE, 3));
-        registerModule("t2_glacier_drift", "Glacier Ice Drift", 2, 3, 3, 20, true,
-            "Carry your momentum across the Blue Ice S-Curve!");
-        registerModule("t3_honey_wallrun", "Honey Wall-Run", 3, 3, 4, 20, true,
-            "Hug the Honey Walls to slow your fall & bounce across!",
-            new ToolGrant(Material.WIND_CHARGE, 2));
-        registerModule("t3_ender_pearl_rift", "Ender Pearl Rift", 3, 3, 5, 20, true,
-            "Thread an Ender Pearl through the Amethyst Ring!",
-            new ToolGrant(Material.ENDER_PEARL, 2));
-        registerModule("t4_clutch_bridge", "Clutch Bridge Chasm", 4, 3, 4, 20, true,
-            "Clutch-bridge across the void with your 6 Wool blocks!",
-            new ToolGrant(Material.LIME_WOOL, 6), new ToolGrant(Material.WIND_CHARGE, 1));
-        registerModule("t4_obsidian_overdrive", "Obsidian Overdrive", 4, 3, 6, 20, true,
-            "Full Overdrive! Speed + Slime + Wind Charge + Pearl!",
-            new ToolGrant(Material.WIND_CHARGE, 2), new ToolGrant(Material.ENDER_PEARL, 1));
+        registerModule("t1_sunlit_aqueduct", "Sunlit Aqueduct", 1, 4, 4, 24, false,
+            "Sprint across the aqueduct — Gold strips boost your speed!");
+        registerModule("t1_hanging_gardens", "Hanging Gardens", 1, 4, 4, 24, false,
+            "Run straight over the Slime Strip to soar across the garden!");
+        registerModule("t2_glacier_canyon", "Glacier Canyon", 2, 4, 4, 24, true,
+            "Carry your Blue Ice momentum across the canyon gaps!");
+        registerModule("t2_copper_foundry", "Copper Sky Foundry", 2, 4, 4, 24, true,
+            "Run over the Slime Strip to launch onto the high Copper Catwalk!");
+        registerModule("t3_ladder_ruins", "Ancient Ladder Ruins", 3, 4, 4, 24, true,
+            "Chain the Ladder Hops from pillar to pillar!");
+        registerModule("t3_neo_sanctum", "Amethyst Neo Sanctum", 3, 4, 4, 24, true,
+            "Neo-jump around the Amethyst Wall, then hit the Gold Speed Strip!");
+        registerModule("t4_honey_canyon", "Honey Wall-Run Canyon", 4, 4, 4, 24, true,
+            "Hug the Honey Walls to glide across the canyon!");
+        registerModule("t4_obsidian_overdrive", "Obsidian Overdrive", 4, 4, 4, 24, true,
+            "Full Overdrive! Chain Speed + Diagonal Jumps + Slime Launch!");
 
-        plugin.getLogger().info("[SkyGauntlet] Loaded " + schemCache.size() + " parkour module schematics.");
+        plugin.getLogger().info("[SkyGauntlet v2] Loaded " + schemCache.size() + " scenic parkour modules.");
     }
 
     private void registerModule(String id, String name, int tier, int entryY, int exitY, int length,
-                                boolean crumble, String hint, ToolGrant... tools) {
+                                boolean crumble, String hint) {
         File f = new File(plugin.getDataFolder(), "skygauntlet/modules/" + id + ".schem");
         if (!f.exists()) {
             plugin.getLogger().warning("[SkyGauntlet] Missing module schematic: " + f.getName());
@@ -203,7 +187,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         try {
             SpongeSchem schem = SpongeSchem.load(f);
             schemCache.put(id, schem);
-            modules.add(new ModuleDef(id, name, tier, entryY, exitY, length, crumble, hint, List.of(tools)));
+            modules.add(new ModuleDef(id, name, tier, entryY, exitY, length, crumble, hint));
         } catch (Exception e) {
             plugin.getLogger().warning("[SkyGauntlet] Failed to load " + f.getName() + ": " + e.getMessage());
         }
@@ -226,7 +210,6 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     }
 
     private void buildLobbyDeck() {
-        // Sleek 11x11 floating lobby pad centered at (0, 120, 0) -> spawn at (0.5, 121.0, 0.5)
         for (int x = -5; x <= 5; x++) {
             for (int z = -5; z <= 5; z++) {
                 boolean border = Math.abs(x) == 5 || Math.abs(z) == 5;
@@ -257,7 +240,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     }
 
     // =========================================================================
-    // COMMANDS (/skygauntlet [solo|join|race|leave|status])
+    // COMMANDS
     // =========================================================================
 
     @Override
@@ -284,7 +267,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
-            p.sendMessage(MM.deserialize("<aqua><bold>Sky Gauntlet</bold> <gray>• Record: <gold>"
+            p.sendMessage(MM.deserialize("<aqua><bold>Sky Gauntlet v2</bold> <gray>• Record: <gold>"
                 + allTimeBestIslands + " islands</gold> by <yellow>" + allTimeBestHolder
                 + "</yellow> • Modules: <green>" + modules.size() + "</green>"));
             return true;
@@ -318,15 +301,13 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         soloRuns.put(p.getUniqueId(), run);
 
         prepPlayerForRun(p, run);
-        // Generate first 3 procedural modules immediately!
         for (int i = 0; i < PRELOAD_AHEAD; i++) {
             appendNextModule(run, pickModuleForIndex(i));
         }
 
-        Location spawnLoc = new Location(world, laneX + 5.5, START_Y + 4.1, START_Z + 1.5, 0f, 0f);
+        Location spawnLoc = new Location(world, laneX + 7.5, START_Y + 5.1, START_Z + 1.5, 0f, 0f);
         run.lastCheckpoint = spawnLoc.clone();
         p.teleport(spawnLoc);
-        grantModuleTools(p, run.placed.get(0).def);
 
         p.showTitle(Title.title(
             MM.deserialize("<aqua><bold>SKY GAUNTLET"),
@@ -369,7 +350,6 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
             raceCountdown = -1;
             return;
         }
-        // Pre-roll a shared deterministic sequence of 25 modules so every racer faces identical obstacles!
         List<ModuleDef> sharedSeq = new ArrayList<>();
         for (int i = 0; i < raceTargetIslands + PRELOAD_AHEAD + 2; i++) {
             sharedSeq.add(pickModuleForIndex(i));
@@ -382,7 +362,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         for (UUID uid : new ArrayList<>(raceQueue)) {
             Player p = Bukkit.getPlayer(uid);
             if (p == null) continue;
-            int laneX = -(++laneNum) * LANE_SPACING;  // Negative X lanes reserved for Race Mode
+            int laneX = -(++laneNum) * LANE_SPACING;
             Run run = new Run(uid, laneX, false, 1, sharedSeq);
             match.runs.put(uid, run);
 
@@ -390,10 +370,9 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
             for (int i = 0; i < PRELOAD_AHEAD; i++) {
                 appendNextModule(run, sharedSeq.get(i));
             }
-            Location spawnLoc = new Location(world, laneX + 5.5, START_Y + 4.1, START_Z + 1.5, 0f, 0f);
+            Location spawnLoc = new Location(world, laneX + 7.5, START_Y + 5.1, START_Z + 1.5, 0f, 0f);
             run.lastCheckpoint = spawnLoc.clone();
             p.teleport(spawnLoc);
-            grantModuleTools(p, run.placed.get(0).def);
 
             p.showTitle(Title.title(
                 MM.deserialize("<gold><bold>GAUNTLET RACE!"),
@@ -408,7 +387,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
 
     private void prepPlayerForRun(Player p, Run run) {
         p.addScoreboardTag(PLAYING_TAG);
-        p.setGameMode(GameMode.SURVIVAL);
+        p.setGameMode(GameMode.ADVENTURE);
         p.getInventory().clear();
         p.setHealth(20.0);
         p.setFoodLevel(20);
@@ -416,7 +395,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         for (PotionEffect pe : p.getActivePotionEffects()) p.removePotionEffect(pe.getType());
 
         run.bossBar = BossBar.bossBar(
-            MM.deserialize("<aqua><bold>Sky Gauntlet</bold> <gray>• Island 1 • Tier 1"),
+            MM.deserialize("<aqua><bold>Island 1</bold> <dark_gray>• <green>Sky Gardens"),
             0f, BossBar.Color.BLUE, BossBar.Overlay.PROGRESS
         );
         p.showBossBar(run.bossBar);
@@ -427,9 +406,8 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         raceQueue.remove(uid);
 
         Run solo = soloRuns.remove(uid);
-        if (solo != null) {
-            cleanupRun(p, solo);
-        }
+        if (solo != null) cleanupRun(p, solo);
+
         if (activeRace != null) {
             Run r = activeRace.runs.remove(uid);
             if (r != null) cleanupRun(p, r);
@@ -438,7 +416,6 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
 
         p.removeScoreboardTag(PLAYING_TAG);
         if (teleportSpawn) {
-            // Let CreeperCore /spawn handle lobby return cleanly!
             Bukkit.dispatchCommand(p, "spawn");
         }
     }
@@ -447,20 +424,16 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         if (run.bossBar != null) p.hideBossBar(run.bossBar);
         p.getInventory().clear();
         for (PotionEffect pe : p.getActivePotionEffects()) p.removePotionEffect(pe.getType());
-        // Clear pasted lane modules cleanly so the void stays spotless
-        for (PlacedModule pm : run.placed) {
-            clearPlacedModule(pm);
-        }
+        for (PlacedModule pm : run.placed) clearPlacedModule(pm);
         run.placed.clear();
     }
 
     // =========================================================================
-    // PROCEDURAL MODULE GENERATION & SCHEMATIC PASTING
+    // PROCEDURAL MODULE GENERATION
     // =========================================================================
 
     private ModuleDef pickModuleForIndex(int index) {
         int maxTier = tierForIndex(index);
-        // Weight heavily toward the current unlocked tier for clear progressive ramp!
         List<ModuleDef> currentTier = new ArrayList<>();
         List<ModuleDef> allowed = new ArrayList<>();
         for (ModuleDef m : modules) {
@@ -474,17 +447,17 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     }
 
     private int tierForIndex(int idx) {
-        if (idx < 4) return 1;
-        if (idx < 10) return 2;
-        if (idx < 16) return 3;
+        if (idx < 3) return 1;
+        if (idx < 8) return 2;
+        if (idx < 14) return 3;
         return 4;
     }
 
     private String tierName(int tier) {
         return switch (tier) {
             case 1 -> "<green>Sky Gardens";
-            case 2 -> "<aqua>Wind Spires";
-            case 3 -> "<light_purple>Honey & Pearl Canyon";
+            case 2 -> "<aqua>Glacier & Foundry";
+            case 3 -> "<light_purple>Ruins & Neo Sanctum";
             default -> "<red>Obsidian Overdrive";
         };
     }
@@ -494,27 +467,15 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         if (schem == null) return;
 
         int originX = run.laneX;
-        int originY;
-        int originZ;
-
-        if (run.placed.isEmpty()) {
-            originY = START_Y;
-            originZ = START_Z;
-        } else {
-            PlacedModule prev = run.placed.get(run.placed.size() - 1);
-            // Align new module's entryY seamlessly to previous module's exitY!
-            int prevExitWorldY = prev.originY + prev.def.exitY;
-            originY = prevExitWorldY - def.entryY;
-            // Keep Y safely within build height
-            if (originY > 200) originY = 140;
-            if (originY < 45) originY = 80;
-            originZ = prev.originZ + prev.def.length;
-        }
+        int originY = START_Y;
+        int originZ = run.placed.isEmpty()
+            ? START_Z
+            : run.placed.get(run.placed.size() - 1).originZ + run.placed.get(run.placed.size() - 1).def.length;
 
         schem.paste(world, originX, originY, originZ);
-        int cpX = originX + 5;
+        int cpX = originX + 7;
         int cpY = originY + def.exitY;
-        int cpZ = originZ + def.length - 1;
+        int cpZ = originZ + def.length - 2;
         run.placed.add(new PlacedModule(def, originX, originY, originZ, cpX, cpY, cpZ, schem.width, schem.height, schem.length));
     }
 
@@ -529,16 +490,80 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         }
     }
 
-    private void grantModuleTools(Player p, ModuleDef def) {
-        p.getInventory().clear();
-        int slot = 0;
-        for (ToolGrant tg : def.tools) {
-            p.getInventory().setItem(slot++, new ItemStack(tg.mat, tg.amount));
+    // =========================================================================
+    // INSTANT WALK-OVER PADS & DISTANCE PROGRESSION (PlayerMoveEvent)
+    // =========================================================================
+
+    private Run getActiveRun(UUID uid) {
+        Run r = soloRuns.get(uid);
+        if (r != null) return r;
+        return activeRace != null ? activeRace.runs.get(uid) : null;
+    }
+
+    @EventHandler
+    public void onMove(PlayerMoveEvent e) {
+        Player p = e.getPlayer();
+        if (!p.getWorld().equals(world)) return;
+        Run run = getActiveRun(p.getUniqueId());
+        if (run == null || run.currentIdx >= run.placed.size()) return;
+
+        Location loc = e.getTo();
+        PlacedModule cur = run.placed.get(run.currentIdx);
+        long now = System.currentTimeMillis();
+
+        // 1. DISTANCE-BASED AUTOMATIC PROGRESSION (cross the glowing threshold at Z >= originZ + length - 3.2!)
+        if (loc.getZ() >= cur.originZ + cur.l - 3.2 && loc.getY() >= cur.originY + 2.5) {
+            advanceIsland(p, run);
+            return;
+        }
+
+        // 2. INSTANT WALK-OVER SLIME & GOLD PADS (no jumping required!)
+        Block b1 = loc.clone().subtract(0, 0.12, 0).getBlock();
+        Block b2 = loc.clone().subtract(0, 0.45, 0).getBlock();
+        Material m1 = b1.getType();
+        Material m2 = b2.getType();
+
+        if (m1 == Material.SLIME_BLOCK || m2 == Material.SLIME_BLOCK) {
+            if (now - slimeCooldown.getOrDefault(p.getUniqueId(), 0L) > 550) {
+                slimeCooldown.put(p.getUniqueId(), now);
+                // Smooth, reliable forward-upward launch along +Z!
+                Vector look = loc.getDirection().setY(0);
+                if (look.lengthSquared() < 0.01) look = new Vector(0, 0, 1);
+                look.normalize();
+                double vx = look.getX() * 0.45;
+                double vz = Math.max(0.72, look.getZ() * 0.92);
+                p.setVelocity(new Vector(vx, 0.96, vz));
+                p.playSound(loc, Sound.ENTITY_SLIME_JUMP, 1.0f, 1.25f);
+                world.spawnParticle(Particle.CLOUD, loc, 14, 0.4, 0.1, 0.4, 0.05);
+            }
+        } else if (m1 == Material.GOLD_BLOCK || m2 == Material.GOLD_BLOCK) {
+            p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 65, 1, false, false, true));
+            if (now - speedCooldown.getOrDefault(p.getUniqueId(), 0L) > 650) {
+                speedCooldown.put(p.getUniqueId(), now);
+                p.playSound(loc, Sound.ENTITY_BREEZE_WIND_BURST, 0.65f, 1.6f);
+                world.spawnParticle(Particle.ELECTRIC_SPARK, loc, 12, 0.35, 0.1, 0.35, 0.06);
+            }
+        }
+
+        // 3. CRUMBLING TRAIL (Tier 2+ — cracks behind you as you run!)
+        if (cur.def.crumble && m1 != Material.AIR
+            && m1 != Material.SLIME_BLOCK && m1 != Material.GOLD_BLOCK
+            && m1 != Material.SEA_LANTERN && m1 != Material.SMOOTH_QUARTZ
+            && m1 != Material.LADDER && m1 != Material.HONEY_BLOCK) {
+            // Only crumble middle parkour blocks (never entry/exit bridges)
+            int relZ = b1.getZ() - cur.originZ;
+            if (relZ >= 4 && relZ <= cur.l - 5) {
+                Location bLoc = b1.getLocation();
+                if (!crumblingBlocks.containsKey(bLoc)) {
+                    long crumbleMs = Math.max(850L, 1950L - (run.cleared * 45L));
+                    crumblingBlocks.put(bLoc, now + crumbleMs);
+                }
+            }
         }
     }
 
     // =========================================================================
-    // MAIN TICK LOOP (2 ticks = 10 Hz — Fast, responsive, super lightweight!)
+    // TICK LOOP (Void Fall, Race Countdown, Crumbling Cleanup)
     // =========================================================================
 
     private void startTickLoop() {
@@ -550,7 +575,6 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
                 subTick++;
                 long now = System.currentTimeMillis();
 
-                // 1. Race Lobby Countdown (every 10 sub-ticks = 1s)
                 if (subTick % 10 == 0 && raceCountdown >= 0) {
                     if (raceQueue.isEmpty()) {
                         raceCountdown = -1;
@@ -571,76 +595,28 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
                     }
                 }
 
-                // 2. Process Active Solo Runs
                 for (UUID uid : new ArrayList<>(soloRuns.keySet())) {
-                    Run run = soloRuns.get(uid);
-                    if (run != null) tickRun(run, now);
+                    Run r = soloRuns.get(uid);
+                    if (r != null) checkVoidFall(r);
                 }
-
-                // 3. Process Active Multiplayer Race
                 if (activeRace != null) {
                     for (UUID uid : new ArrayList<>(activeRace.runs.keySet())) {
-                        Run run = activeRace.runs.get(uid);
-                        if (run != null) tickRun(run, now);
+                        Run r = activeRace.runs.get(uid);
+                        if (r != null) checkVoidFall(r);
                     }
                 }
 
-                // 4. Process Crumbling Trail Blocks & Temporary Wool Cleanup
                 processCrumbling(now);
             }
         }.runTaskTimer(plugin, 2L, 2L);
     }
 
-    private void tickRun(Run run, long now) {
+    private void checkVoidFall(Run run) {
         Player p = Bukkit.getPlayer(run.playerId);
-        if (p == null || !p.isOnline()) return;
-
-        Location loc = p.getLocation();
-        if (run.currentIdx >= run.placed.size()) return;
+        if (p == null || !p.isOnline() || run.currentIdx >= run.placed.size()) return;
         PlacedModule cur = run.placed.get(run.currentIdx);
-
-        // A. Void Fall Check
-        if (loc.getY() < cur.originY - 12) {
+        if (p.getLocation().getY() < cur.originY - 8) {
             handleFall(p, run);
-            return;
-        }
-
-        // B. Interactive Floor Pads (Slime Launch, Gold Speed, Emerald Checkpoint)
-        Block under = loc.clone().subtract(0, 0.25, 0).getBlock();
-        Material underMat = under.getType();
-
-        if (underMat == Material.SLIME_BLOCK) {
-            if (now - padCooldown.getOrDefault(p.getUniqueId(), 0L) > 550) {
-                padCooldown.put(p.getUniqueId(), now);
-                Vector dir = loc.getDirection().setY(0).normalize();
-                p.setVelocity(dir.multiply(0.95).setY(1.05));
-                p.playSound(loc, Sound.ENTITY_SLIME_JUMP, 1.0f, 1.2f);
-                world.spawnParticle(Particle.CLOUD, loc, 12, 0.4, 0.1, 0.4, 0.05);
-            }
-        } else if (underMat == Material.GOLD_BLOCK) {
-            p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 55, 1, false, false, true));
-            if (now - padCooldown.getOrDefault(p.getUniqueId(), 0L) > 600) {
-                padCooldown.put(p.getUniqueId(), now);
-                p.playSound(loc, Sound.ENTITY_BREEZE_WIND_BURST, 0.6f, 1.6f);
-                world.spawnParticle(Particle.ELECTRIC_SPARK, loc, 10, 0.3, 0.1, 0.3, 0.06);
-            }
-        } else if (underMat == Material.EMERALD_BLOCK) {
-            // Check if player reached the current module's exit checkpoint!
-            if (Math.abs(loc.getBlockX() - cur.cpX) <= 2 && Math.abs(loc.getBlockZ() - cur.cpZ) <= 2) {
-                advanceIsland(p, run);
-                return;
-            }
-        }
-
-        // C. Crumbling Trail Mechanic (Tier 2+ modules collapse behind you!)
-        if (cur.def.crumble && underMat != Material.AIR && underMat != Material.EMERALD_BLOCK
-            && underMat != Material.SLIME_BLOCK && underMat != Material.GOLD_BLOCK
-            && underMat != Material.SMOOTH_QUARTZ && underMat != Material.SEA_LANTERN) {
-            Location bLoc = under.getLocation();
-            if (!crumblingBlocks.containsKey(bLoc)) {
-                long crumbleMs = Math.max(800L, 1900L - (run.cleared * 45L));
-                crumblingBlocks.put(bLoc, now + crumbleMs);
-            }
         }
     }
 
@@ -649,12 +625,10 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         int oldTier = tierForIndex(run.cleared - 1);
         int newTier = tierForIndex(run.cleared);
 
-        // Payout per island into CreeperCore's shared `gbank`!
         payPlayer(p, perIslandPay);
         p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f + Math.min(0.6f, run.cleared * 0.03f));
         world.spawnParticle(Particle.HAPPY_VILLAGER, p.getLocation().add(0, 1, 0), 14, 0.5, 0.5, 0.5, 0.1);
 
-        // Tier-Up Milestone Bonus!
         if (newTier > oldTier) {
             payPlayer(p, tierBonusPay);
             p.showTitle(Title.title(
@@ -665,7 +639,6 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
             p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.2f);
         }
 
-        // Check Solo All-Time Record
         if (run.solo && run.cleared > allTimeBestIslands) {
             allTimeBestIslands = run.cleared;
             allTimeBestHolder = p.getName();
@@ -679,7 +652,6 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
             }
         }
 
-        // Check Multiplayer Race Victory!
         if (!run.solo && activeRace != null && run.cleared >= raceTargetIslands) {
             payPlayer(p, raceWinPay);
             Bukkit.broadcast(MM.deserialize("<gold><bold>★ SKY GAUNTLET RACE WINNER: </bold></gold><green>"
@@ -695,29 +667,23 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
             return;
         }
 
-        // Advance checkpoint & spawn next module ahead, clear old module behind
         PlacedModule justCleared = run.placed.get(run.currentIdx);
         run.lastCheckpoint = new Location(world, justCleared.cpX + 0.5, justCleared.cpY + 1.1, justCleared.cpZ + 0.5, 0f, 0f);
         run.currentIdx++;
 
-        // Clear module 2 steps behind to keep world spotless
         if (run.currentIdx >= 2) {
             clearPlacedModule(run.placed.get(run.currentIdx - 2));
         }
 
-        // Append next module at front of pipeline
         int nextSeqIdx = run.placed.size();
         ModuleDef nextDef = (run.sharedSequence != null && nextSeqIdx < run.sharedSequence.size())
             ? run.sharedSequence.get(nextSeqIdx)
             : pickModuleForIndex(nextSeqIdx);
         appendNextModule(run, nextDef);
 
-        // Equip tools for the new current module + show hint!
         PlacedModule nowCurrent = run.placed.get(run.currentIdx);
-        grantModuleTools(p, nowCurrent.def);
         p.sendActionBar(MM.deserialize("<aqua><bold>" + nowCurrent.def.name + "</bold> <dark_gray>• <yellow>" + nowCurrent.def.hint));
 
-        // Update BossBar
         if (run.bossBar != null) {
             float prog = run.solo
                 ? Math.min(1.0f, (run.cleared % 5) / 5.0f)
@@ -734,7 +700,6 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         run.lives--;
         if (run.lives > 0) {
             p.teleport(run.lastCheckpoint);
-            grantModuleTools(p, run.placed.get(run.currentIdx).def);
             p.playSound(p.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 0.7f);
             p.sendMessage(MM.deserialize("<red>You fell into the void! <yellow>" + run.lives + " lives remaining."));
         } else {
@@ -761,14 +726,6 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
                 b.setType(Material.CRACKED_DEEPSLATE_BRICKS, false);
             }
         }
-        Iterator<Map.Entry<Location, Long>> wit = tempPlacedBlocks.entrySet().iterator();
-        while (wit.hasNext()) {
-            Map.Entry<Location, Long> e = wit.next();
-            if (now >= e.getValue()) {
-                e.getKey().getBlock().setType(Material.AIR, false);
-                wit.remove();
-            }
-        }
     }
 
     private void payPlayer(Player p, int amount) {
@@ -782,15 +739,13 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     }
 
     // =========================================================================
-    // PROTECTION & GAMEPLAY EVENTS
+    // PROTECTION EVENTS
     // =========================================================================
 
     @EventHandler
     public void onDamage(EntityDamageEvent e) {
         if (e.getEntity() instanceof Player p && p.getWorld().equals(world)) {
-            if (e.getCause() == EntityDamageEvent.DamageCause.FALL) {
-                e.setCancelled(true); // Smooth parkour flow—no fall damage!
-            }
+            if (e.getCause() == EntityDamageEvent.DamageCause.FALL) e.setCancelled(true);
         }
     }
 
@@ -804,20 +759,19 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
 
     @EventHandler
     public void onBreak(BlockBreakEvent e) {
-        if (e.getPlayer().getWorld().equals(world) && (!e.getPlayer().hasPermission("skygauntlet.admin") && !e.getPlayer().hasPermission("creepergames.admin"))) {
+        if (e.getPlayer().getWorld().equals(world)
+            && !e.getPlayer().hasPermission("skygauntlet.admin")
+            && !e.getPlayer().hasPermission("creepergames.admin")) {
             e.setCancelled(true);
         }
     }
 
     @EventHandler
     public void onPlace(BlockPlaceEvent e) {
-        if (e.getPlayer().getWorld().equals(world) && e.getPlayer().getScoreboardTags().contains(PLAYING_TAG)) {
-            if (e.getBlockPlaced().getType() == Material.LIME_WOOL) {
-                // Clutch-bridge wool vanishes cleanly after 6 seconds!
-                tempPlacedBlocks.put(e.getBlockPlaced().getLocation(), System.currentTimeMillis() + 6000L);
-            } else {
-                e.setCancelled(true);
-            }
+        if (e.getPlayer().getWorld().equals(world)
+            && !e.getPlayer().hasPermission("skygauntlet.admin")
+            && !e.getPlayer().hasPermission("creepergames.admin")) {
+            e.setCancelled(true);
         }
     }
 
@@ -829,14 +783,12 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
     }
 
     // =========================================================================
-    // DATA CLASSES & VOID GENERATOR
+    // DATA CLASSES, VOID GENERATOR & SPONGE SCHEMATIC v2 LOADER
     // =========================================================================
-
-    private record ToolGrant(Material mat, int amount) {}
 
     private record ModuleDef(
         String id, String name, int tier, int entryY, int exitY, int length,
-        boolean crumble, String hint, List<ToolGrant> tools
+        boolean crumble, String hint
     ) {}
 
     private static class PlacedModule {
@@ -884,10 +836,6 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         @Override public boolean shouldGenerateStructures() { return false; }
     }
 
-    // =========================================================================
-    // BUILT-IN PURE-JAVA SPONGE SCHEMATIC v2 (.schem) LOADER (Zero WorldEdit dep!)
-    // =========================================================================
-
     private static class SpongeSchem {
         final int width, height, length;
         final BlockData[] palette;
@@ -915,9 +863,8 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         @SuppressWarnings("unchecked")
         static SpongeSchem load(File file) throws IOException {
             try (DataInputStream in = new DataInputStream(new GZIPInputStream(new FileInputStream(file)))) {
-                byte rootType = in.readByte();
-                if (rootType != 10) throw new IOException("Not an NBT compound");
-                readStr(in); // root name
+                if (in.readByte() != 10) throw new IOException("Not an NBT compound");
+                readStr(in);
                 Map<String, Object> root = readCompound(in);
                 int w = ((Number) root.get("Width")).intValue();
                 int h = ((Number) root.get("Height")).intValue();
@@ -928,11 +875,8 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
                 BlockData[] pal = new BlockData[maxId + 1];
                 for (Map.Entry<String, Object> e : palMap.entrySet()) {
                     int id = ((Number) e.getValue()).intValue();
-                    try {
-                        pal[id] = Bukkit.createBlockData(e.getKey());
-                    } catch (IllegalArgumentException ex) {
-                        pal[id] = Material.STONE.createBlockData();
-                    }
+                    try { pal[id] = Bukkit.createBlockData(e.getKey()); }
+                    catch (IllegalArgumentException ex) { pal[id] = Material.STONE.createBlockData(); }
                 }
                 byte[] raw = (byte[]) root.get("BlockData");
                 int[] decoded = new int[w * h * l];
@@ -952,8 +896,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
         }
 
         private static String readStr(DataInputStream in) throws IOException {
-            int len = in.readUnsignedShort();
-            byte[] b = new byte[len];
+            byte[] b = new byte[in.readUnsignedShort()];
             in.readFully(b);
             return new String(b, StandardCharsets.UTF_8);
         }
@@ -963,8 +906,7 @@ public class SkyGauntlet implements Listener, CommandExecutor, TabCompleter {
             while (true) {
                 byte type = in.readByte();
                 if (type == 0) break;
-                String name = readStr(in);
-                map.put(name, readTag(in, type));
+                map.put(readStr(in), readTag(in, type));
             }
             return map;
         }

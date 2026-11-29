@@ -1,8 +1,8 @@
 name: SkyGauntlet
-version: '1.0.0'
+version: '2.0.0'
 main: net.creepercity.skygauntlet.SkyGauntletPlugin
 api-version: '1.21'
-description: Procedural single & multiplayer void parkour gauntlet for Creeper City
+description: Scenic procedural single & multiplayer void parkour gauntlet for Creeper City
 author: Darren
 loadbefore: [CreeperCore]
 commands:
