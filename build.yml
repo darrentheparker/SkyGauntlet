@@ -1,0 +1,28 @@
+name: Build SkyGauntlet JAR
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Compile SkyGauntlet JAR
+        run: mvn --batch-mode clean package
+
+      - name: Upload compiled JAR
+        uses: actions/upload-artifact@v7
+        with:
+          path: target/SkyGauntlet-1.0.0.jar
+          archive: false
