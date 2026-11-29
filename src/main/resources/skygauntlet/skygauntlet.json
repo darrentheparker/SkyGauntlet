@@ -1,0 +1,233 @@
+{
+  "id": "skygauntlet",
+  "name": "SKY GAUNTLET",
+  "displayName": "<aqua><bold>Sky Gauntlet",
+  "enabled": true,
+  "world": "skygauntlet",
+  "playingTag": "sg_in",
+  "moneyObjective": "gbank",
+  "lobby": {
+    "spawn": [
+      0.5,
+      121.0,
+      0.5,
+      0.0,
+      0.0
+    ],
+    "deckY": 120
+  },
+  "kiosk": {
+    "schematic": "sky_gauntlet_kiosk_5x5x2.schem",
+    "size": [
+      5,
+      2,
+      5
+    ],
+    "signs": {
+      "solo": [
+        1,
+        1,
+        3
+      ],
+      "race": [
+        2,
+        1,
+        3
+      ],
+      "leave": [
+        3,
+        1,
+        3
+      ]
+    }
+  },
+  "solo": {
+    "lives": 3,
+    "laneStartIndex": 10,
+    "laneSpacing": 28
+  },
+  "race": {
+    "minPlayers": 1,
+    "maxPlayers": 8,
+    "countdownSeconds": 12,
+    "targetIslands": 15,
+    "laneSpacing": 28
+  },
+  "payout": {
+    "perIsland": 25,
+    "tierBonus": 150,
+    "raceWin": 500,
+    "recordBonus": 250
+  },
+  "mechanics": {
+    "preloadAhead": 3,
+    "startY": 100,
+    "startZ": 40,
+    "crumbleBaseMs": 1900,
+    "crumbleSpeedupPerIslandMs": 45,
+    "crumbleMinMs": 800,
+    "tempWoolLifetimeMs": 6000,
+    "slimeLaunchVelocity": [
+      0.95,
+      1.05
+    ],
+    "goldPadSpeedTicks": 55
+  },
+  "tiers": [
+    {
+      "tier": 1,
+      "name": "Sky Gardens",
+      "color": "green",
+      "fromIsland": 1
+    },
+    {
+      "tier": 2,
+      "name": "Wind Spires",
+      "color": "aqua",
+      "fromIsland": 5
+    },
+    {
+      "tier": 3,
+      "name": "Honey & Pearl Canyon",
+      "color": "light_purple",
+      "fromIsland": 11
+    },
+    {
+      "tier": 4,
+      "name": "Obsidian Overdrive",
+      "color": "red",
+      "fromIsland": 17
+    }
+  ],
+  "modules": [
+    {
+      "id": "t1_sky_garden_bounce",
+      "name": "Sky Garden Bounce",
+      "schematic": "modules/t1_sky_garden_bounce.schem",
+      "tier": 1,
+      "entryY": 3,
+      "exitY": 4,
+      "length": 20,
+      "crumble": false,
+      "tools": [],
+      "hint": "Hit the Slime Pad to soar through the Sky Arch!"
+    },
+    {
+      "id": "t1_speed_zigzag",
+      "name": "Sunlit Speed Zigzag",
+      "schematic": "modules/t1_speed_zigzag.schem",
+      "tier": 1,
+      "entryY": 3,
+      "exitY": 3,
+      "length": 20,
+      "crumble": false,
+      "tools": [],
+      "hint": "Chain the Gold Speed Pads across the sandstone pillars!"
+    },
+    {
+      "id": "t2_wind_spire",
+      "name": "Wind Spire Leap",
+      "schematic": "modules/t2_wind_spire.schem",
+      "tier": 2,
+      "entryY": 3,
+      "exitY": 6,
+      "length": 20,
+      "crumble": true,
+      "tools": [
+        [
+          "wind_charge",
+          3
+        ]
+      ],
+      "hint": "Use your Wind Charges to launch up the Copper Spires!"
+    },
+    {
+      "id": "t2_glacier_drift",
+      "name": "Glacier Ice Drift",
+      "schematic": "modules/t2_glacier_drift.schem",
+      "tier": 2,
+      "entryY": 3,
+      "exitY": 3,
+      "length": 20,
+      "crumble": true,
+      "tools": [],
+      "hint": "Carry your momentum across the Blue Ice S-Curve!"
+    },
+    {
+      "id": "t3_honey_wallrun",
+      "name": "Honey Wall-Run",
+      "schematic": "modules/t3_honey_wallrun.schem",
+      "tier": 3,
+      "entryY": 3,
+      "exitY": 4,
+      "length": 20,
+      "crumble": true,
+      "tools": [
+        [
+          "wind_charge",
+          2
+        ]
+      ],
+      "hint": "Hug the Honey Walls to slow your fall & bounce across!"
+    },
+    {
+      "id": "t3_ender_pearl_rift",
+      "name": "Ender Pearl Rift",
+      "schematic": "modules/t3_ender_pearl_rift.schem",
+      "tier": 3,
+      "entryY": 3,
+      "exitY": 5,
+      "length": 20,
+      "crumble": true,
+      "tools": [
+        [
+          "ender_pearl",
+          2
+        ]
+      ],
+      "hint": "Thread an Ender Pearl through the Amethyst Ring!"
+    },
+    {
+      "id": "t4_clutch_bridge",
+      "name": "Clutch Bridge Chasm",
+      "schematic": "modules/t4_clutch_bridge.schem",
+      "tier": 4,
+      "entryY": 3,
+      "exitY": 4,
+      "length": 20,
+      "crumble": true,
+      "tools": [
+        [
+          "lime_wool",
+          6
+        ],
+        [
+          "wind_charge",
+          1
+        ]
+      ],
+      "hint": "Clutch-bridge across the void with your 6 temporary Wool blocks!"
+    },
+    {
+      "id": "t4_obsidian_overdrive",
+      "name": "Obsidian Overdrive",
+      "schematic": "modules/t4_obsidian_overdrive.schem",
+      "tier": 4,
+      "entryY": 3,
+      "exitY": 6,
+      "length": 20,
+      "crumble": true,
+      "tools": [
+        [
+          "wind_charge",
+          2
+        ],
+        [
+          "ender_pearl",
+          1
+        ]
+      ],
+      "hint": "Full Overdrive! Speed + Slime + Wind Charge + Pearl!"
+    }
+  ]
+}

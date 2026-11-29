@@ -1,0 +1,14 @@
+# Sky Gauntlet - Standalone Creeper City Minigame
+# Connects automatically to CreeperCore via the `gbank` scoreboard and `sg_in` playing tag.
+skygauntlet:
+  enabled: true
+  world: skygauntlet
+  solo-lives: 3
+  race-target-islands: 15
+  race-countdown: 12
+  payout:
+    objective: gbank
+    per-island: 25
+    tier-bonus: 150
+    race-win: 500
+    record-bonus: 250

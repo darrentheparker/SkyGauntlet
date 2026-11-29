@@ -1,0 +1,15 @@
+name: SkyGauntlet
+version: '1.0.0'
+main: net.creepercity.skygauntlet.SkyGauntletPlugin
+api-version: '1.21'
+description: Procedural single & multiplayer void parkour gauntlet for Creeper City
+author: Darren
+loadbefore: [CreeperCore]
+commands:
+  skygauntlet:
+    description: Sky Gauntlet - /skygauntlet solo | join | leave | status
+    aliases: [sg, gauntlet]
+permissions:
+  skygauntlet.admin:
+    description: Admin permissions for Sky Gauntlet
+    default: op

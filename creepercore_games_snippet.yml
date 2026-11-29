@@ -1,0 +1,23 @@
+# Paste this under `games:` in plugins/CreeperCore/games.yml and run /creepercore reload
+  skygauntlet:
+    name: "<aqua><bold>Sky Gauntlet"
+    icon: WIND_CHARGE
+    category: parkour
+    description:
+      - "<gray>Procedural void parkour over 4 escalating tiers!"
+      - "<gray>Slime launches, Wind Charges, Honey Wall-Runs & Ender Pearls"
+      - "<green>Solo Endless</green> <gray>or</gray> <gold>1-8 Player Race</gold>"
+    enabled: true
+    clear-inventory: true
+    clear-effects: true
+    max-players: 0
+    gamemode: ""
+    allow-building: false
+    respawn-in-game: true
+    join: "skygauntlet 0.5 121.0 0.5 0 0"
+    exit: ""
+    order: 15
+    featured-slot: 16
+    playing-tags: [sg_in]
+    leave-commands:
+      - "skygauntlet leave <player>"
